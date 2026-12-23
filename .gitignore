@@ -1,6 +1,8 @@
-venv/
-__pycache__/
-*.pyc
-db.sqlite3
-media/*
-!media/.gitkeep
+(
+echo **/venv/
+echo __pycache__/
+echo *.pyc
+echo db.sqlite3
+echo src/media/*
+echo !src/media/.gitkeep
+) > .gitignore
