@@ -1,0 +1,62 @@
+{% extends 'studio/base.html' %}
+{% block title %}About - DIP Concepts{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <span class="pill"><i class="bi bi-mortarboard-fill"></i> University Report / Viva</span>
+  <h2 class="mt-3">Which DIP concept is used where?</h2>
+  <p class="text-secondary">Every feature of Smart Influencer Studio is built on a classic Digital Image Processing technique.
+    All functions are in <code>studio/utils/image_processing.py</code> with comments.</p>
+</div>
+
+<div class="glass-card p-0 overflow-hidden">
+  <div class="table-responsive">
+    <table class="table table-dark table-hover align-middle mb-0 about-table">
+      <thead><tr><th>DIP Concept</th><th>Used for</th><th>How it works</th><th>Function</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Bilateral Filter</strong><br><small>d=9, &sigma;Color=75, &sigma;Space=75</small></td><td>Skin smoothing</td><td>Noise removal while <b>preserving edges</b>. Weights neighbours by distance AND colour similarity, so skin gets smooth but eyes, lips and hair edges stay sharp. Applied only on the skin mask.</td><td><code>skin_smooth()</code></td></tr>
+        <tr><td><strong>CLAHE</strong></td><td>Colour grading</td><td><b>Contrast enhancement</b>. Adaptive histogram equalisation on 8&times;8 tiles with a clip limit, applied to the L channel of LAB colour space so colours do not shift.</td><td><code>color_grade()</code></td></tr>
+        <tr><td><strong>GrabCut</strong></td><td>Background segmentation</td><td><b>Segmentation</b>. Gaussian Mixture Models of foreground/background colours + graph cut (min-cut). Used as fallback when rembg is not available.</td><td><code>_person_mask_grabcut()</code></td></tr>
+        <tr><td><strong>Deep segmentation (U<sup>2</sup>-Net)</strong></td><td>Background remove / change</td><td>rembg runs a neural network that outputs a soft person mask, which becomes the alpha channel of the transparent PNG.</td><td><code>_person_mask_rembg()</code></td></tr>
+        <tr><td><strong>Gaussian Blur</strong></td><td>Portrait mode</td><td><b>Background blur</b>. Low-pass filter with Gaussian kernel; background blurred, person kept sharp using alpha blending <code>mask&middot;fg + (1-mask)&middot;bg</code>.</td><td><code>apply_background()</code></td></tr>
+        <tr><td><strong>Laplacian (variance)</strong></td><td>Blur detection</td><td>2nd-derivative edge filter. Sharp image &rarr; strong edges &rarr; high variance. <b>&lt; 100 = Blurry</b>, &ge; 100 = Sharp.</td><td><code>compute_score()</code></td></tr>
+        <tr><td><strong>Histogram</strong></td><td>Brightness &amp; contrast analysis</td><td>Mean of the grayscale histogram = brightness; its standard deviation = contrast. Dark / bright pixel percentages give tips.</td><td><code>compute_score()</code></td></tr>
+        <tr><td><strong>Grey World Assumption</strong></td><td>Auto white balance</td><td>Assumes average scene colour is grey; scales B, G, R channels so their means become equal &rarr; removes colour cast.</td><td><code>auto_white_balance()</code></td></tr>
+        <tr><td><strong>Unsharp Masking</strong></td><td>Sharpening</td><td><code>original + amount&middot;(original &minus; blurred)</code> boosts high-frequency details (edges).</td><td><code>unsharp_mask()</code></td></tr>
+        <tr><td><strong>Point operation</strong> <small>g = &alpha;f + &beta;</small></td><td>Brightness / Contrast sliders</td><td>Gain (&alpha;) changes contrast, bias (&beta;) changes brightness; applied pixel by pixel.</td><td><code>adjust_brightness_contrast()</code></td></tr>
+        <tr><td><strong>Colour spaces</strong> (BGR, LAB, HSV, YCrCb)</td><td>Many places</td><td>LAB for CLAHE, HSV for saturation, YCrCb for skin-colour thresholding.</td><td><code>get_skin_mask()</code>, <code>color_grade()</code></td></tr>
+        <tr><td><strong>Morphology</strong> (open / close)</td><td>Mask clean-up</td><td>Removes small noise and fills holes in skin / person masks.</td><td><code>get_skin_mask()</code></td></tr>
+        <tr><td><strong>LUT / Colour matrix</strong></td><td>Cinematic, Vintage, Clean looks</td><td>S-curve LUT, teal-orange split toning, sepia matrix, gamma correction, film grain, Gaussian vignette.</td><td><code>look_*()</code></td></tr>
+        <tr><td><strong>Haar Cascade / BlazeFace</strong></td><td>Face detection</td><td>Haar: Viola-Jones features + AdaBoost cascade. MediaPipe: lightweight CNN (BlazeFace). Gives bounding box + confidence.</td><td><code>detect_face()</code></td></tr>
+        <tr><td><strong>Geometric crop + Rule of Thirds</strong></td><td>Social media crop</td><td>Largest window with target aspect ratio, face centred horizontally and placed on the upper 1/3 line.</td><td><code>smart_crop()</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="row g-4 mt-1">
+  <div class="col-md-6">
+    <div class="glass-card p-4 h-100">
+      <h5>Processing pipeline</h5>
+      <ol class="mb-0 text-secondary">
+        <li>Load + EXIF fix + resize (Pillow)</li>
+        <li>Face detection (MediaPipe / Haar)</li>
+        <li>Auto white balance</li>
+        <li>Skin smoothing (bilateral, skin mask)</li>
+        <li>CLAHE colour grading</li>
+        <li>Colour look &rarr; sharpen &rarr; brightness / contrast</li>
+        <li>Background blur / remove / replace</li>
+        <li>Smart crop (rule of thirds)</li>
+        <li>Viral score (Laplacian + histogram)</li>
+      </ol>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="glass-card p-4 h-100">
+      <h5>Viral score formula (out of 100)</h5>
+      <p class="text-secondary mb-2"><b>Sharpness 40</b> = 40 &times; min(LaplacianVar / 200, 1)</p>
+      <p class="text-secondary mb-2"><b>Brightness 30</b> = 30 &times; (1 &minus; |mean &minus; 130| / 130)</p>
+      <p class="text-secondary mb-0"><b>Contrast 30</b> = 30 &times; min(std-dev / 60, 1)</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

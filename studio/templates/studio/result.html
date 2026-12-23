@@ -1,0 +1,223 @@
+{% extends 'studio/base.html' %}
+{% block title %}Studio #{{ obj.pk }}{% endblock %}
+{% block content %}
+<div id="studioApp"
+     data-process-url="{% url 'process' obj.pk %}"
+     data-has-result="{% if obj.processed_image %}1{% else %}0{% endif %}"
+     data-preset="{{ obj.preset_used }}">
+  {% csrf_token %}
+  {{ options|json_script:"initial-options" }}
+  {{ default_options|json_script:"default-options" }}
+  {{ presets|json_script:"presets-data" }}
+  {% if analysis %}{{ analysis|json_script:"initial-analysis" }}{% endif %}
+
+  <div class="row g-4">
+    <!-- ======================= MAIN COLUMN ======================= -->
+    <div class="col-lg-8">
+
+      <!-- One-click presets -->
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <button class="btn btn-grad btn-lg" id="magicBtn"><i class="bi bi-magic"></i> One-Click Magic</button>
+        <div class="d-flex flex-wrap gap-2" id="presetBar">
+          {% for name in presets %}
+          <button class="btn btn-preset" data-preset="{{ name }}">
+            {% if name == 'Influencer Glow' %}<i class="bi bi-brightness-high"></i>
+            {% elif name == 'Cinematic' %}<i class="bi bi-film"></i>
+            {% elif name == 'Clean White' %}<i class="bi bi-circle"></i>
+            {% else %}<i class="bi bi-camera-reels"></i>{% endif %}
+            {{ name }}
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Before / After -->
+      <div class="glass-card p-2 p-md-3">
+        <div class="compare-stage">
+          <div class="compare checker" id="compare">
+            <img class="after" id="afterImg" alt="After"
+                 src="{% if obj.processed_image %}{{ obj.processed_image.url }}{% else %}{{ obj.original_image.url }}{% endif %}">
+            <div class="before-layer" id="beforeLayer"><img id="beforeImg" alt="Before" src="{{ obj.original_image.url }}"></div>
+            <div class="handle" id="handle"><span><i class="bi bi-chevron-bar-expand"></i></span></div>
+            <span class="tag tag-before">Before</span>
+            <span class="tag tag-after" id="afterTag">{% if obj.processed_image %}After{% else %}Not processed yet{% endif %}</span>
+            <div class="loading-overlay d-none" id="loading">
+              <div class="spinner-border text-light"></div>
+              <div class="mt-2">Processing your photo...</div>
+            </div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+          <span class="text-secondary small"><i class="bi bi-arrows-expand-vertical rotate-90"></i> Drag the slider to compare</span>
+          <a id="downloadBtn" href="{% url 'download' obj.pk %}"
+             class="btn btn-grad {% if not obj.processed_image %}disabled{% endif %}">
+            <i class="bi bi-download"></i> Download
+          </a>
+        </div>
+        <div class="alert alert-danger mt-3 mb-0 d-none" id="errorBox"></div>
+      </div>
+
+      <div class="row g-4 mt-0">
+        <!-- MODULE 1: Face detection -->
+        <div class="col-md-5">
+          <div class="glass-card p-3 h-100">
+            <h6 class="card-title-sm"><i class="bi bi-person-bounding-box"></i> Face Detection</h6>
+            <div class="face-box checker mb-3">
+              <img src="{{ obj.face_preview.url }}" alt="Face preview">
+            </div>
+            <div class="d-flex justify-content-between">
+              <span class="text-secondary">Face Found</span>
+              <strong id="faceFound" class="{% if obj.face_found %}text-success{% else %}text-danger{% endif %}">{% if obj.face_found %}Yes{% else %}No{% endif %}</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span class="text-secondary">Confidence</span>
+              <strong id="faceConf">{{ face_confidence_pct }}%</strong>
+            </div>
+            <div class="d-flex justify-content-between">
+              <span class="text-secondary">Method</span>
+              <strong id="faceMethod" class="small">MediaPipe / Haar</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 5: Score -->
+        <div class="col-md-7">
+          <div class="glass-card p-3 h-100">
+            <h6 class="card-title-sm"><i class="bi bi-graph-up-arrow"></i> Aesthetic / Viral Score</h6>
+            <div id="scoreEmpty" class="text-secondary small {% if obj.processed_image %}d-none{% endif %}">
+              Process the photo to see its viral score, sharpness, brightness and contrast analysis.
+            </div>
+            <div id="scoreBox" class="{% if not obj.processed_image %}d-none{% endif %}">
+              <div class="d-flex align-items-end justify-content-between">
+                <div><span class="score-big" id="scoreTotal">{{ obj.score|floatformat:0 }}</span><span class="text-secondary"> / 100</span></div>
+                <span class="small text-secondary" id="scoreDelta"></span>
+              </div>
+              <div class="progress score-progress my-2"><div class="progress-bar" id="scoreBar" style="width:{{ obj.score }}%"></div></div>
+
+              <div class="metric"><span>Sharpness <small class="text-secondary" id="blurInfo"></small></span><span id="blurLabel" class="badge"></span></div>
+              <div class="progress mini"><div class="progress-bar" id="barSharp"></div></div>
+              <div class="metric"><span>Brightness <small class="text-secondary" id="brightInfo"></small></span><span class="small" id="brightPts"></span></div>
+              <div class="progress mini"><div class="progress-bar" id="barBright"></div></div>
+              <div class="metric"><span>Contrast <small class="text-secondary" id="contrastInfo"></small></span><span class="small" id="contrastPts"></span></div>
+              <div class="progress mini"><div class="progress-bar" id="barContrast"></div></div>
+
+              <h6 class="mt-3 mb-2 small text-uppercase text-secondary">Tips</h6>
+              <ul class="tips" id="tipsList"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================= SIDEBAR ======================= -->
+    <aside class="col-lg-4">
+      <div class="glass-card sidebar sticky-lg-top">
+        <div class="p-3 pb-0 d-flex justify-content-between align-items-center">
+          <h6 class="mb-0"><i class="bi bi-sliders2"></i> Processing Steps</h6>
+          <button class="btn btn-sm btn-link text-secondary text-decoration-none" id="resetBtn"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
+        </div>
+
+        <div class="accordion accordion-flush studio-acc" id="steps">
+
+          <!-- STEP 1 : background -->
+          <div class="accordion-item">
+            <h2 class="accordion-header"><button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#s1"><span class="step-no">1</span> Background</button></h2>
+            <div id="s1" class="accordion-collapse collapse show" data-bs-parent="#steps"><div class="accordion-body">
+              <div class="chip-group" data-opt="bg_mode">
+                <button type="button" class="chip" data-value="none">Original</button>
+                <button type="button" class="chip" data-value="blur"><i class="bi bi-camera"></i> Portrait Blur</button>
+                <button type="button" class="chip" data-value="remove"><i class="bi bi-eraser"></i> Remove (PNG)</button>
+                <button type="button" class="chip" data-value="studio">Studio Grey</button>
+                <button type="button" class="chip" data-value="gradient">Gradient</button>
+                <button type="button" class="chip" data-value="scene">Blur Scene</button>
+                <button type="button" class="chip" data-value="white">White</button>
+              </div>
+              <div class="slider-row mt-3" id="blurRow">
+                <label>Blur strength <output data-out="blur_strength"></output></label>
+                <input type="range" class="form-range" min="10" max="100" step="1" data-opt="blur_strength">
+              </div>
+              <div class="form-text">Segmentation: rembg (U2-Net), automatic GrabCut fallback.</div>
+            </div></div>
+          </div>
+
+          <!-- STEP 2 : beauty -->
+          <div class="accordion-item">
+            <h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#s2"><span class="step-no">2</span> Beauty Enhancement</button></h2>
+            <div id="s2" class="accordion-collapse collapse" data-bs-parent="#steps"><div class="accordion-body">
+              <div class="form-check form-switch step-switch">
+                <input class="form-check-input" type="checkbox" id="optAwb" data-opt="awb">
+                <label for="optAwb">Auto White Balance <small>Grey World</small></label>
+              </div>
+              <div class="form-check form-switch step-switch">
+                <input class="form-check-input" type="checkbox" id="optSmooth" data-opt="smooth">
+                <label for="optSmooth">Skin Smooth <small>Bilateral Filter</small></label>
+              </div>
+              <div class="slider-row" data-depends="smooth">
+                <label>Amount <output data-out="smooth_amount"></output>%</label>
+                <input type="range" class="form-range" min="0" max="100" data-opt="smooth_amount">
+              </div>
+              <div class="form-check form-switch step-switch">
+                <input class="form-check-input" type="checkbox" id="optClahe" data-opt="clahe">
+                <label for="optClahe">Colour Grading <small>CLAHE + Saturation</small></label>
+              </div>
+              <div class="form-check form-switch step-switch">
+                <input class="form-check-input" type="checkbox" id="optSharpen" data-opt="sharpen">
+                <label for="optSharpen">Sharpen <small>Unsharp Mask</small></label>
+              </div>
+              <div class="slider-row" data-depends="sharpen">
+                <label>Amount <output data-out="sharpen_amount"></output>%</label>
+                <input type="range" class="form-range" min="0" max="100" data-opt="sharpen_amount">
+              </div>
+              <label class="small text-secondary mt-3 mb-1">Colour look</label>
+              <select class="form-select form-select-sm" data-opt="look">
+                <option value="none">None</option>
+                <option value="cinematic">Cinematic (teal &amp; orange)</option>
+                <option value="vintage">Vintage (sepia + grain)</option>
+                <option value="clean">Clean &amp; airy</option>
+              </select>
+            </div></div>
+          </div>
+
+          <!-- STEP 3 : manual -->
+          <div class="accordion-item">
+            <h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#s3"><span class="step-no">3</span> Brightness / Contrast</button></h2>
+            <div id="s3" class="accordion-collapse collapse" data-bs-parent="#steps"><div class="accordion-body">
+              <div class="slider-row">
+                <label><i class="bi bi-brightness-high"></i> Brightness <output data-out="brightness"></output></label>
+                <input type="range" class="form-range" min="-100" max="100" data-opt="brightness">
+              </div>
+              <div class="slider-row">
+                <label><i class="bi bi-circle-half"></i> Contrast <output data-out="contrast"></output></label>
+                <input type="range" class="form-range" min="-50" max="100" data-opt="contrast">
+              </div>
+            </div></div>
+          </div>
+
+          <!-- STEP 4 : crop -->
+          <div class="accordion-item">
+            <h2 class="accordion-header"><button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#s4"><span class="step-no">4</span> Social Media Crop</button></h2>
+            <div id="s4" class="accordion-collapse collapse" data-bs-parent="#steps"><div class="accordion-body">
+              <div class="chip-group" data-opt="crop">
+                <button type="button" class="chip" data-value="none">Original</button>
+                <button type="button" class="chip" data-value="4:5"><i class="bi bi-instagram"></i> Post 4:5</button>
+                <button type="button" class="chip" data-value="1:1"><i class="bi bi-square"></i> Square 1:1</button>
+                <button type="button" class="chip" data-value="9:16"><i class="bi bi-phone"></i> Story / Reel 9:16</button>
+                <button type="button" class="chip" data-value="16:9"><i class="bi bi-youtube"></i> YouTube 16:9</button>
+              </div>
+              <div class="form-text">Face is placed on the rule-of-thirds line.</div>
+            </div></div>
+          </div>
+        </div>
+
+        <div class="p-3">
+          <button class="btn btn-grad w-100 btn-lg" id="applyBtn"><i class="bi bi-play-fill"></i> Apply Changes</button>
+          <div class="mt-3 d-none" id="stepsDone">
+            <h6 class="small text-uppercase text-secondary mb-2">Applied steps</h6>
+            <ul class="applied" id="appliedList"></ul>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends 'studio/base.html' %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<section class="hero text-center">
+  <span class="pill"><i class="bi bi-lightning-charge-fill"></i> One Click &middot; Photo to Viral</span>
+  <h1 class="display-5 fw-bold mt-3">Make any photo <span class="grad-text">Instagram-ready</span></h1>
+  <p class="lead text-secondary mx-auto" style="max-width:640px">
+    Upload a normal photo. We detect your face, fix the background, enhance the look,
+    crop for every platform and give you a viral score.
+  </p>
+</section>
+
+<form method="post" enctype="multipart/form-data" id="uploadForm" class="mx-auto" style="max-width:760px">
+  {% csrf_token %}
+  <label class="dropzone" id="dropzone" for="fileInput">
+    <input type="file" name="image" id="fileInput" accept="image/*" hidden>
+    <div class="dz-idle">
+      <i class="bi bi-cloud-arrow-up-fill dz-icon"></i>
+      <h4>Drag &amp; drop your photo here</h4>
+      <p class="text-secondary mb-3">or click to browse &middot; JPG, PNG, WEBP &middot; max 10 MB</p>
+      <span class="btn btn-grad px-4"><i class="bi bi-image"></i> Choose Photo</span>
+    </div>
+    <div class="dz-busy d-none">
+      <img id="dzPreview" alt="preview" class="dz-preview">
+      <div class="spinner-border text-light my-3" role="status"></div>
+      <p class="mb-0">Uploading &amp; detecting face...</p>
+    </div>
+  </label>
+  <div class="text-danger small mt-2 text-center" id="dzError"></div>
+</form>
+
+<section class="row g-3 mt-4">
+  <div class="col-6 col-lg-3"><div class="feature"><i class="bi bi-person-bounding-box"></i><h6>Face Detection</h6><p>MediaPipe / Haar box with confidence.</p></div></div>
+  <div class="col-6 col-lg-3"><div class="feature"><i class="bi bi-layers-half"></i><h6>Background Magic</h6><p>Blur, remove or replace the background.</p></div></div>
+  <div class="col-6 col-lg-3"><div class="feature"><i class="bi bi-magic"></i><h6>Beauty Filters</h6><p>Skin smooth, CLAHE, sharpen, white balance.</p></div></div>
+  <div class="col-6 col-lg-3"><div class="feature"><i class="bi bi-graph-up-arrow"></i><h6>Viral Score</h6><p>Sharpness, brightness &amp; contrast score.</p></div></div>
+</section>
+
+{% if recent %}
+<section class="mt-5">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="mb-0">Recent creations</h5>
+    <a href="{% url 'history' %}" class="small">View all <i class="bi bi-arrow-right"></i></a>
+  </div>
+  <div class="row g-3">
+    {% for item in recent %}
+    <div class="col-6 col-md-3">
+      <a href="{% url 'result' item.pk %}" class="thumb-card">
+        <img src="{{ item.processed_image.url }}" alt="processed">
+        <span class="badge score-badge">{{ item.score|floatformat:0 }}/100</span>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
